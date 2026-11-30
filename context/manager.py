@@ -42,11 +42,12 @@ class ContextManager:
         )
         self._message.append(item)
 
-    def add_assistant_message(self, content: str) -> None:
+    def add_assistant_message(self, content: str, tool_call:list[dict[str, Any]] | None = None) -> None:
         item = MessageItem(
             role="assistant",
             content=content,
             token_count=count_tokens(content or "", model=self._model_name),
+            tool_calls=tool_call or []
         )
         self._message.append(item)
 
@@ -55,7 +56,7 @@ class ContextManager:
             role="tool",
             content=content,
             tool_call_id=tool_call_id,
-            token_count=count_tokens(content, self._model_name)
+            token_count=count_tokens(content, self._model_name),
         )
         self._message.append(item)
 
