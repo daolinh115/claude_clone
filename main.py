@@ -5,20 +5,21 @@ import click
 
 from agent.agent import Agent
 from agent.events import AgentStreamEventType
+from config.config import Config
+from config.loader import load_config
 from ui.tui import TUI, get_console
 
 console = get_console()
 
 
 class CLI:
-    def __init__(self):
+    def __init__(self, config: Config):
         self.agent: Agent | None = None
-        self.tui = TUI(console)
+        self.config = config
+        self.tui = TUI(config, console)
 
-
-        
     async def run_single(self, message: str) -> str | None:
-        async with Agent() as agent:
+        async with Agent(self.config) as agent:
             self.agent = agent
             return await self._process_message(message)
 
@@ -26,12 +27,12 @@ class CLI:
         self.tui.print_welcome(
             "AI Agent",
             lines=[
-                f"model: nvidia/nemotron-3-ultra-550b-a55b:free",
-                f"cwd: {Path.cwd()}",
-                "command: /help /config /approval /model /exit"
-            ]
+                f"model: {self.config.model_name}",
+                f"cwd: {self.config.cwd}",
+                "command: /help /config /approval /model /exit",
+            ],
         )
-        async with Agent() as agent:
+        async with Agent(self.config) as agent:
             self.agent = agent
             while True:
                 try:
@@ -45,14 +46,13 @@ class CLI:
                     break
         console.print("\n[dim]Goodbye![/dim]")
 
-    def tool_kind(self, tool_name: str)->str | None:
+    def tool_kind(self, tool_name: str) -> str | None:
         tool_kind = None
         tool = self.agent.tool_registry.get(tool_name)
         if not tool:
             tool_kind = None
         tool_kind = tool.kind.value
         return tool_kind
- 
 
     async def _process_message(self, message: str) -> str | None:
         if not self.agent:
@@ -80,23 +80,23 @@ class CLI:
                 tool_name = event.data.get("name", "unknown")
                 tool_kind = self.tool_kind(tool_name)
                 self.tui.tool_call_start(
-                    event.data.get('call_id', ""),
+                    event.data.get("call_id", ""),
                     tool_kind,
                     tool_name,
-                    event.data.get('arguments', {})
+                    event.data.get("arguments", {}),
                 )
             elif event.type == AgentStreamEventType.TOOL_CALL_COMPLETE:
-                tool_name = event.data.get('name', 'unknown')
+                tool_name = event.data.get("name", "unknown")
                 tool_kind = self.tool_kind(tool_name)
                 self.tui.tool_call_complete(
-                    event.data.get('call_id', ""),
+                    event.data.get("call_id", ""),
                     tool_kind,
                     tool_name,
-                    event.data.get('success', False),
-                    event.data.get('output', ""),
-                    event.data.get('error'),
-                    event.data.get('metadata'),                    
-                    event.data.get('truncated', False),
+                    event.data.get("success", False),
+                    event.data.get("output", ""),
+                    event.data.get("error"),
+                    event.data.get("metadata"),
+                    event.data.get("truncated", False),
                 )
 
         return final_response
@@ -104,9 +104,31 @@ class CLI:
 
 @click.command()
 @click.argument("prompt", required=False)
-def main(prompt: str | None):
-    cli = CLI()
+@click.option(
+    "--cwd",
+    "-c",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Current working directory",
+)
+def main(
+    prompt: str | None,
+    cwd: Path | None,
+):
     # message = [{"role": "user", "content": prompt}]
+    try:
+        config = load_config(cwd=cwd)
+    except Exception as e:
+        console.print(f"[error]Configuration Error: {e}[/error]")
+
+    errors = config.validate()
+
+    if errors:
+        for error in errors:
+            console.print(f"[error]{error}[/error]")
+
+        sys.exit(1)
+
+    cli = CLI(config)
     if prompt:
         result = asyncio.run(cli.run_single(prompt))
         if result is None:

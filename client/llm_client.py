@@ -14,20 +14,22 @@ from client.response import (
     ToolCallDelta,
     parse_tool_call_arguments,
 )
+from config.config import Config
 
 load_dotenv()
 
 
 class LLMClient:
-    def __init__(self) -> None:
+    def __init__(self, config: Config) -> None:
         self._client: AsyncOpenAI | None = None
         self._max_retry: int = 3
+        self.config = config
 
     def get_client(self) -> AsyncOpenAI:
         if self._client is None:
             self._client = AsyncOpenAI(
-                api_key=os.getenv("OPENROUTER_API_KEY"),
-                base_url="https://openrouter.ai/api/v1",
+                api_key=self.config.api_key,
+                base_url=self.config.base_url,
             )
         return self._client
 
@@ -61,7 +63,7 @@ class LLMClient:
 
         client = self.get_client()
         kwargs = {
-            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "model": self.config.model_name,
             "messages": message,
             "stream": stream,
         }
@@ -151,26 +153,27 @@ class LLMClient:
                                 ),
                             )
                         if tool_call_delta.function.arguments:
-                            tool_calls[idx]['arguments'] += tool_call_delta.function.arguments
+                            tool_calls[idx][
+                                "arguments"
+                            ] += tool_call_delta.function.arguments
                             yield StreamEvent(
                                 type=StreamEventType.TOOL_CALL_DELTA,
                                 tool_call_delta=ToolCallDelta(
                                     call_id=tool_calls[idx]["id"],
                                     name=tool_call_delta.function.name,
-                                    arguments_delta=tool_call_delta.function.arguments
+                                    arguments_delta=tool_call_delta.function.arguments,
                                 ),
                             )
 
         for idx, tc in tool_calls.items():
             yield StreamEvent(
-            type=StreamEventType.TOOL_CALL_COMPLETE,
-            tool_call= ToolCall(
-                call_id=tc['id'],
-                name=tc['name'],
-                arguments=parse_tool_call_arguments(tc['arguments'])
+                type=StreamEventType.TOOL_CALL_COMPLETE,
+                tool_call=ToolCall(
+                    call_id=tc["id"],
+                    name=tc["name"],
+                    arguments=parse_tool_call_arguments(tc["arguments"]),
+                ),
             )
-        )
-
 
         yield StreamEvent(
             type=StreamEventType.MESSAGE_COMPLETE,
@@ -192,12 +195,14 @@ class LLMClient:
 
         if message.tool_calls:
             for tc in message.tool_calls:
-                tool_calls.append(ToolCall(
-                    call_id=tc.id,
-                    name=tc.function.name,
-                    arguments=parse_tool_call_arguments(tc.function.arguments)
-                ))
-        
+                tool_calls.append(
+                    ToolCall(
+                        call_id=tc.id,
+                        name=tc.function.name,
+                        arguments=parse_tool_call_arguments(tc.function.arguments),
+                    )
+                )
+
         usage = None
         if response.usage:
             usage = TokenUsage(

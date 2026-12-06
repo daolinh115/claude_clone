@@ -75,7 +75,7 @@ class ReadFileTool(Tool):
                 formatted_lines.append(f"{i:6}|{line}")
             output = "\n".join(formatted_lines)
             # output = "\n".join(f"{i:6}|{line}" for i, line in enumerate(selected_lines, start_idx + 1))
-            token_count = count_tokens(output, "nvidia/nemotron-3-ultra-550b-a55b:free")
+            token_count = count_tokens(output)
             if token_count > self.MAX_OUTPUT_TOKENS:
                 output = truncate_text(
                     output,
@@ -103,7 +103,8 @@ class ReadFileTool(Tool):
             )
         except Exception as e:
             ToolResult.error_result(f"Failed to read file: {e}")
-            
+
+
 if __name__ == "__main__":
     import asyncio, tempfile
     from pathlib import Path
@@ -111,6 +112,12 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "test.txt"
         p.write_text("line 1\nline 2\nline 3", encoding="utf-8")
-        res = asyncio.run(ReadFileTool().execute(ToolInvocation(params={"path": str(p), "offset": 2, "limit": 1}, cwd=Path(tmp))))
+        res = asyncio.run(
+            ReadFileTool().execute(
+                ToolInvocation(
+                    params={"path": str(p), "offset": 2, "limit": 1}, cwd=Path(tmp)
+                )
+            )
+        )
         assert res.success and "2|line 2" in res.output, f"Lỗi: {res}"
         print("✅ ReadFileTool OK:\n" + res.output)

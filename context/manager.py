@@ -1,5 +1,6 @@
 from typing import Any
 
+from config.config import Config
 from prompt.system import get_system_prompt
 from dataclasses import dataclass, field
 
@@ -20,19 +21,20 @@ class MessageItem:
             result["content"] = self.content
 
         if self.tool_call_id:
-            result['tool_call_id'] = self.tool_call_id
+            result["tool_call_id"] = self.tool_call_id
 
         if self.tool_calls:
-            result['tool_calls'] = self.tool_calls
+            result["tool_calls"] = self.tool_calls
 
         return result
 
 
 class ContextManager:
-    def __init__(self):
-        self._system_prompt = get_system_prompt()
+    def __init__(self, config: Config):
+        self._system_prompt = get_system_prompt(config)
+        self.config = config
         self._message: list[MessageItem] = []
-        self._model_name = "nvidia/nemotron-3-ultra-550b-a55b:free"
+        self._model_name = self.config.model_name
 
     def add_user_message(self, content: str) -> None:
         item = MessageItem(
@@ -42,12 +44,14 @@ class ContextManager:
         )
         self._message.append(item)
 
-    def add_assistant_message(self, content: str, tool_call:list[dict[str, Any]] | None = None) -> None:
+    def add_assistant_message(
+        self, content: str, tool_call: list[dict[str, Any]] | None = None
+    ) -> None:
         item = MessageItem(
             role="assistant",
             content=content,
             token_count=count_tokens(content or "", model=self._model_name),
-            tool_calls=tool_call or []
+            tool_calls=tool_call or [],
         )
         self._message.append(item)
 
