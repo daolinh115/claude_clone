@@ -2,6 +2,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import AsyncGenerator
 from agent.events import AgentEvent, AgentStreamEventType
+from agent.session import Session
 from client.llm_client import LLMClient
 from client.response import StreamEventType, ToolCall, ToolResultMessage
 from config.config import Config
@@ -12,14 +13,12 @@ from tools.registry import create_default_registry
 class Agent:
     def __init__(self, config: Config):
         self.config = config
-        self.client = LLMClient(config=config)
-        self.context_manager = ContextManager(self.config)
-        self.tool_registry = create_default_registry()
+        self.session: Session | None = Session(self.config)
 
     async def run(self, message: str) -> AsyncGenerator[AgentEvent, None]:
         yield AgentEvent.agent_start(message)
         # add a user message to context
-        self.context_manager.add_user_message(message)
+        self.session.context_manager.add_user_message(message)
         final_response: str | None = None
         async for event in self._agentic_loop():
             yield event
@@ -31,10 +30,11 @@ class Agent:
     async def _agentic_loop(self) -> AsyncGenerator[AgentEvent, None]:
         max_turn = self.config.max_turns
         for turn_num in range(max_turn):
+            self.session.increment_turn()
             response_text = ""
-            tool_schema = self.tool_registry.get_schemas()
+            tool_schema = self.session.tool_registry.get_schemas()
             tool_calls: list[ToolCall] = []
-            async for event in self.client.chat_completion(
+            async for event in self.session.client.chat_completion(
                 self.context_manager.get_messages(),
                 tools=tool_schema if tool_schema else None,
                 stream=True,
@@ -49,7 +49,7 @@ class Agent:
                 elif event.type == StreamEventType.ERROR:
                     yield AgentEvent.agent_error(event.error or "Unknown error occured")
 
-            self.context_manager.add_assistant_message(
+            self.session.context_manager.add_assistant_message(
                 response_text or None,
                 (
                     [
@@ -78,7 +78,7 @@ class Agent:
                     name=tool_call.name,
                     arguments=tool_call.arguments,
                 )
-                result = await self.tool_registry.invoke(
+                result = await self.session.tool_registry.invoke(
                     tool_call.name, tool_call.arguments, self.config.cwd
                 )
                 yield AgentEvent.tool_call_complete(
@@ -94,7 +94,7 @@ class Agent:
                 )
 
             for tool_result in tool_call_results:
-                self.context_manager.add_tool_result(
+                self.session.context_manager.add_tool_result(
                     tool_result.tool_call_id, tool_result.content
                 )
 
@@ -102,6 +102,6 @@ class Agent:
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
-        if self.client:
-            await self.client.close()
-            self.client = None
+        if self.session and self.session.client:
+            await self.session.client.close()
+            self.session = None
