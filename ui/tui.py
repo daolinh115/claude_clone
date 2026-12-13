@@ -62,6 +62,7 @@ class TUI:
         self._stream_assitance_open = False
         self._tool_args_by_call_id: dict[str, dict[str, Any]] = {}
         self.cwd = config.cwd
+        self._max_block_tokens = 240
 
     def begin_assistance(self) -> None:
         self.console.print()
@@ -77,7 +78,10 @@ class TUI:
         self.console.print(content, end="", markup=False)
 
     def _ordered_args(self, tool_name: str, args: dict[str, Any]):
-        _PREFERRED_ORDER = {"read_file": ["path", "offset", "limit"]}
+        _PREFERRED_ORDER = {
+            "read_file": ["path", "offset", "limit"],
+            "write_file": ["path", "create_directories", "content"],
+        }
         preferred = _PREFERRED_ORDER.get(tool_name, [])
         ordered = list[tuple[str, Any]]
         seen = set()
@@ -93,8 +97,19 @@ class TUI:
         table = Table.grid(padding=(0, 1))
         table.add_column(style="muted", justify="right", no_wrap=True)
         table.add_column(style="code", overflow="fold")
+
         for key, value in self._ordered_args(tool_name, args):
+            if isinstance(value, str):
+                if key in {"content", "old_string", "new_string"}:
+                    line_count = len(value.splitlines()) or 0
+                    byte_count = len(value.encode("utf-8", errors="replace"))
+                    value = f"<{line_count} lines • {byte_count} bytes>"
+
+            if isinstance(value, bool):
+                value = str(value)
+
             table.add_row(key, value)
+
         return table
 
     def tool_call_start(
@@ -205,6 +220,7 @@ class TUI:
         success: bool,
         output: str,
         error: str | None,
+        diff: str | None,
         metadata: dict[str, Any] | None,
         truncated: bool,
     ):
@@ -251,10 +267,27 @@ class TUI:
                     )
                 )
             else:
-                output_display = truncate_text(output, "", 240)
+                output_display = truncate_text(output, "", self._max_block_tokens)
                 blocks.append(
                     Syntax(output_display, "text", theme="monokai", word_wrap=False)
                 )
+        elif name in {"write_file", "edit"} and success and diff:
+            output_line = output.strip() if output.strip() else "Completed"
+            blocks.append(Text(output_line, style="muted"))
+            diff_text = diff
+            diff_display = truncate_text(
+                diff_text,
+                self.config.model_name,
+                self._max_block_tokens,
+            )
+            blocks.append(
+                Syntax(
+                    diff_display,
+                    "diff",
+                    theme="monokai",
+                    word_wrap=True,
+                )
+            )
 
         if truncated:
             blocks.append(Text("note: tool output was truncated", style="warning"))

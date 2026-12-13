@@ -89,14 +89,15 @@ class CLI:
                 tool_name = event.data.get("name", "unknown")
                 tool_kind = self.tool_kind(tool_name)
                 self.tui.tool_call_complete(
-                    event.data.get("call_id", ""),
-                    tool_kind,
-                    tool_name,
-                    event.data.get("success", False),
-                    event.data.get("output", ""),
-                    event.data.get("error"),
-                    event.data.get("metadata"),
-                    event.data.get("truncated", False),
+                    call_id=event.data.get("call_id", ""),
+                    tool_kind=tool_kind,
+                    name=tool_name,
+                    success=event.data.get("success", False),
+                    output=event.data.get("output", ""),
+                    error=event.data.get("error"),
+                    diff=event.data.get("diff"),
+                    metadata=event.data.get("metadata"),
+                    truncated=event.data.get("truncated", False),
                 )
 
         return final_response

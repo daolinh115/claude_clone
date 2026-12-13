@@ -60,17 +60,23 @@ class AgentEvent:
 
     @classmethod
     def tool_call_start(cls, call_id: str, name: str, arguments: dict[str, Any]):
-        return cls(type=AgentStreamEventType.TOOL_CALL_START, data={'call_id': call_id, 'name': name, 'arguments': arguments})
+        return cls(
+            type=AgentStreamEventType.TOOL_CALL_START,
+            data={"call_id": call_id, "name": name, "arguments": arguments},
+        )
 
     @classmethod
     def tool_call_complete(cls, call_id: str, name: str, result: ToolResult):
-        return cls(type=AgentStreamEventType.TOOL_CALL_START, 
-                   data={
-                       'call_id': call_id,
-                        'name': name,
-                        'success': result.success,
-                        'output': result.output,
-                        'error': result.error,
-                        'metadata': result.metadata,
-                        'truncated': result.truncated
-                        })
+        return cls(
+            type=AgentStreamEventType.TOOL_CALL_START,
+            data={
+                "call_id": call_id,
+                "name": name,
+                "success": result.success,
+                "output": result.output,
+                "error": result.error,
+                "metadata": result.metadata,
+                "diff": result.diff.to_diff() if result.diff else None,
+                "truncated": result.truncated,
+            },
+        )
