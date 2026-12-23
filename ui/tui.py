@@ -81,6 +81,7 @@ class TUI:
         _PREFERRED_ORDER = {
             "read_file": ["path", "offset", "limit"],
             "write_file": ["path", "create_directories", "content"],
+            "edit": ["path", "replace_all", "old_string", "new_string"],
         }
         preferred = _PREFERRED_ORDER.get(tool_name, [])
         ordered = list[tuple[str, Any]]
@@ -223,6 +224,7 @@ class TUI:
         diff: str | None,
         metadata: dict[str, Any] | None,
         truncated: bool,
+        exit_code: int | None,
     ):
         border_style = f"tool.{tool_kind}" if tool_kind else "tool"
         status_icon = "✔" if success else "✖"

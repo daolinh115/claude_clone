@@ -98,6 +98,7 @@ class CLI:
                     diff=event.data.get("diff"),
                     metadata=event.data.get("metadata"),
                     truncated=event.data.get("truncated", False),
+                    exit_code=event.data.get("exit_code"),
                 )
 
         return final_response

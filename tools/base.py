@@ -6,6 +6,8 @@ from pydantic import BaseModel, ValidationError
 from dataclasses import dataclass, field
 from pydantic.json_schema import model_json_schema
 
+from config.config import Config
+
 
 class ToolKind(str, Enum):
     READ = "read"
@@ -57,6 +59,7 @@ class ToolResult:
     metadata: dict[str, Any] = field(default_factory=dict)
     diff: FileDiff | None = None
     truncated: bool = False
+    exit_code: int | None = None
 
     @classmethod
     def error_result(cls, error: str, output: str = "", **kwargs: Any):
@@ -90,8 +93,8 @@ class Tool(abc.ABC):
     description: str = "Base_tool"
     kind: ToolKind = ToolKind.READ
 
-    def __init__(self) -> None:
-        pass
+    def __init__(self, config: Config) -> None:
+        self.config = config
 
     @property
     def schema(self) -> dict[str, Any] | type["BaseModel"]:

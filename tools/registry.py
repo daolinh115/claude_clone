@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Any
 
+from config.config import Config
 from tools.base import Tool, ToolInvocation, ToolResult
 import logging
 
@@ -39,7 +40,7 @@ class ToolRegistry:
     def get_schemas(self) -> list[dict[str, Any]]:
         return [tool.to_openai_schema() for tool in self.get_tools()]
 
-    async def invoke(self, name: str, params: dict[str, Any], cwd: Path)->ToolResult:
+    async def invoke(self, name: str, params: dict[str, Any], cwd: Path) -> ToolResult:
         tool = self.get(name)
         if tool is None:
             return ToolResult.error_result(
@@ -53,7 +54,7 @@ class ToolRegistry:
             )
         invocation = ToolInvocation(params=params, cwd=cwd)
         try:
-            result = await tool.execute(invocation)   
+            result = await tool.execute(invocation)
         except Exception as e:
             logger.exception(f"Tool {name} raised unexpected error")
             result = ToolResult.error_result(
@@ -62,8 +63,8 @@ class ToolRegistry:
         return result
 
 
-def create_default_registry() -> ToolRegistry:
+def create_default_registry(config: Config) -> ToolRegistry:
     registry = ToolRegistry()
     for tool_class in get_all_builtin_tools():
-        registry.register(tool_class())
+        registry.register(tool_class(config))
     return registry
