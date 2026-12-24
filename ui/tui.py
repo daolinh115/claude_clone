@@ -82,6 +82,8 @@ class TUI:
             "read_file": ["path", "offset", "limit"],
             "write_file": ["path", "create_directories", "content"],
             "edit": ["path", "replace_all", "old_string", "new_string"],
+            "shell": ["command", "timeout", "cwd"],
+            "list_dir": ["path", "include_hidden"],
         }
         preferred = _PREFERRED_ORDER.get(tool_name, [])
         ordered = list[tuple[str, Any]]
@@ -237,6 +239,7 @@ class TUI:
         )
 
         primary_path = None
+        args = self._tool_args_by_call_id.get(call_id, {})
         blocks = []
         if isinstance(metadata, dict) and isinstance(metadata.get("path"), str):
             primary_path = metadata.get("path")
@@ -286,6 +289,28 @@ class TUI:
                 Syntax(
                     diff_display,
                     "diff",
+                    theme="monokai",
+                    word_wrap=True,
+                )
+            )
+
+        elif name == "shell" and success:
+            command = args.get("command")
+            if isinstance(command, str) and command.strip():
+                blocks.append(Text(f"$ {command.strip()}", style="muted"))
+
+            if exit_code is not None:
+                blocks.append(Text(f"exit_code={exit_code}", style="muted"))
+
+            output_display = truncate_text(
+                output,
+                self.config.model_name,
+                self._max_block_tokens,
+            )
+            blocks.append(
+                Syntax(
+                    output_display,
+                    "text",
                     theme="monokai",
                     word_wrap=True,
                 )
